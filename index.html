@@ -3,31 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>별무리 AI 녹음기 · 준비 중 · BMR APPS</title>
-<meta name="description" content="별무리 AI 녹음기 — 준비 중인 페이지입니다 (BMR APPS)">
+<title>별무리 AI 녹음기 · BMR APPS</title>
+<meta name="description" content="녹음하면 회의·수업·상담·아이디어에 맞춰 AI가 받아쓰고 정리해 보관합니다 — 별무리학교 AI 녹음기">
 <meta name="theme-color" content="#0abbee">
-<meta name="robots" content="noindex">
 <link rel="icon" href="https://psupfmarnyxontorftio.supabase.co/functions/v1/hub-favicon?slug=voice-note">
 </head>
 <body>
-<!-- 준비 중 안내 페이지입니다. 앱을 만들면 이 파일(index.html)을 내 앱 화면으로 바꾸세요.
-     개발에 필요한 정보는 BMR APPS 허브의 '내 서비스 정보 → 개발 정보'와 저장소 README.md 에 있습니다. -->
+<a class="skip" href="#app">본문으로 건너뛰기</a>
+
 <header class="top">
-  <a class="mark" href="https://apps.bmrschool.net/" aria-label="BMR APPS 메인 화면"><span>BMR</span><span>APPS</span></a>
+  <a class="mark" href="./" aria-label="별무리 AI 녹음기 첫 화면">
+    <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
+      <rect x="1" y="1" width="42" height="42" fill="#0abbee" stroke="#121212" stroke-width="2"/>
+      <rect x="17" y="7" width="10" height="16" fill="#ffffff" stroke="#121212" stroke-width="2"/>
+      <path d="M13 19v2a9 9 0 0 0 18 0v-2" fill="none" stroke="#121212" stroke-width="2"/>
+      <path d="M22 30v5M16 35h12" stroke="#121212" stroke-width="2"/>
+      <path d="M9 11h2v8H9zM7 13h2v4H7z" fill="#ffdc1a" stroke="#121212" stroke-width="1.4"/>
+      <path d="M33 11h2v8h-2zM35 13h2v4h-2z" fill="#ffdc1a" stroke="#121212" stroke-width="1.4"/>
+    </svg>
+  </a>
+  <div class="brand">
+    <strong data-app-name>별무리 AI 녹음기</strong>
+    <span class="sub">VOICE NOTE · 별무리학교</span>
+  </div>
+  <nav class="nav" aria-label="주요 화면">
+    <button type="button" class="nav-btn" data-nav="record">녹음</button>
+    <button type="button" class="nav-btn" data-nav="library">보관함</button>
+  </nav>
+  <div class="who">
+    <span id="who-label" class="chip soft" hidden></span>
+    <button type="button" id="login-btn" class="btn small">구글로 로그인</button>
+    <button type="button" id="logout-btn" class="btn small ghost" hidden>로그아웃</button>
+  </div>
 </header>
-<main class="wrap">
-  <section class="hero">
-    <div class="copy">
-      <span class="eyebrow">준비 중</span>
-      <h1 data-app-name>별무리 AI 녹음기</h1>
-      <p class="desc" data-app-desc hidden></p>
-      <p class="notice"><b>준비 중인 페이지입니다.</b> 곧 이 주소에서 서비스를 열 예정이에요.</p>
-      <a class="btn" href="https://apps.bmrschool.net/">BMR APPS 서비스 둘러보기</a>
-    </div>
-    <div class="art" aria-hidden="true"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i><i class="e"></i><i class="f"></i></div>
-  </section>
+
+<main class="wrap" id="app">
+  <div class="loading">불러오는 중…</div>
 </main>
-<footer class="foot">별무리 개발자들이 함께 만들고 나누는 공간 · <a href="https://apps.bmrschool.net/">BMR APPS</a></footer>
+
+<footer class="foot">
+  <span>녹음과 정리는 내 계정에만 보관됩니다 · 별무리학교</span>
+  <a href="https://apps.bmrschool.net/">BMR APPS</a>
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="modal-root"></div>
+
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

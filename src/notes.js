@@ -1,0 +1,99 @@
+// 녹음 기록 — 표 voice_note.recordings 와 파일 버킷 voice-note 를 다룬다.
+// 브라우저에서는 공개 키 + RLS(내 녹음만)로만 접근한다. 서버 함수는 따로 움직인다.
+import { supabase } from './supabase.js';
+
+export const BUCKET = 'voice-note';
+/** 버킷 한 파일 상한(허브 기본 정책 10MB) — 조금 여유를 두고 9.5MB 에서 막는다 */
+export const MAX_UPLOAD = 9_500_000;
+/** 허브 AI 전사로 보낼 수 있는 base64 상한(서버 15MB) — 원본 10MB 안쪽이면 넉넉하다 */
+export const MAX_SEND = 10_000_000;
+
+const LIST_COLS = 'id,title,category,custom_prompt,duration_sec,audio_path,status,created_at,updated_at,transcript,summary_md';
+
+export async function currentUserId() {
+  const { data } = await supabase.auth.getUser();
+  return data?.user?.id ?? null;
+}
+
+/** 내 녹음 목록 (최근 200개). 검색어는 제목·받아쓴 글·정리 글에서 찾는다 */
+export async function listRecordings({ search = '', category = '' } = {}) {
+  let q = supabase.from('recordings').select(LIST_COLS).order('created_at', { ascending: false }).limit(200);
+  if (category) q = q.eq('category', category);
+  const s = String(search ?? '').trim().replace(/[,()%\\]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (s) q = q.or(`title.ilike.%${s}%,transcript.ilike.%${s}%,summary_md.ilike.%${s}%`);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+export async function getRecording(id) {
+  const { data, error } = await supabase.from('recordings').select(LIST_COLS).eq('id', id).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ?? null;
+}
+
+export async function createRecording(row) {
+  const { data, error } = await supabase.from('recordings').insert(row).select(LIST_COLS).single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function updateRecording(id, patch) {
+  const { data, error } = await supabase.from('recordings').update(patch).eq('id', id).select(LIST_COLS).single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function deleteRecording(id) {
+  const { error } = await supabase.from('recordings').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+const EXT = {
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+  'audio/mp4': 'm4a',
+  'audio/mpeg': 'mp3',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/flac': 'flac',
+};
+
+/** 브라우저가 알려 준 형식 → 저장 확장자 */
+export function extOf(mime) {
+  const base = String(mime || '').toLowerCase().split(';')[0].trim();
+  return EXT[base] ?? 'webm';
+}
+
+/** 오디오를 내 폴더(<내 아이디>/)에 올린다 → 저장 경로 */
+export async function uploadAudio(userId, id, blob, mime) {
+  const path = `${userId}/${id}.${extOf(mime)}`;
+  const { error } = await supabase.storage.from(BUCKET).upload(path, blob, {
+    contentType: String(mime || 'audio/webm').split(';')[0],
+    upsert: true,
+    cacheControl: '3600',
+  });
+  if (error) throw new Error(`녹음 파일을 올리지 못했습니다. ${error.message}`);
+  return path;
+}
+
+/** 재생용 주소 (1시간) */
+export async function audioUrl(path) {
+  if (!path) return '';
+  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 3600);
+  if (error) return '';
+  return data?.signedUrl ?? '';
+}
+
+/** 다시 받아쓰기 할 때 쓰는 원본 파일 */
+export async function fetchAudio(path) {
+  if (!path) throw new Error('녹음 파일이 없습니다.');
+  const { data, error } = await supabase.storage.from(BUCKET).download(path);
+  if (error || !data) throw new Error('녹음 파일을 불러오지 못했습니다.');
+  return data;
+}
+
+export async function removeAudio(path) {
+  if (!path) return;
+  try { await supabase.storage.from(BUCKET).remove([path]); } catch { /* 이미 없으면 그만 */ }
+}

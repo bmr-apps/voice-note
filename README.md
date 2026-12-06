@@ -307,6 +307,15 @@ const r = await fetch(`${FN_URL}/documents?collection=notice`, { headers: sessio
 
 시작 함수가 보여 주는 것: 부른 사람 확인(`/hello`), 앱 전용 비밀값 읽기(`VOICE_NOTE_*`), 내 스키마 조회·저장(`/documents`, 내 DB 계정으로 접속).
 
+이 앱은 그 위에 두 가지를 더 두었습니다.
+
+| 경로 | 하는 일 |
+|---|---|
+| `POST /transcribe` | (로그인 필요) `{ audioBase64, mimeType, category, customPrompt }` → 허브 AI `/hub-ai/stt` 로 받아쓰고, 종류별 형식(회의·수업·상담·메모·직접 입력)으로 정리해 `{ transcript, summary_md, … }` 를 돌려줍니다. 글이 길어 잘렸으면 `truncated: true`. |
+| `POST /summarize` | (로그인 필요) `{ transcript, category, customPrompt }` → 이미 받아쓴 글을 다른 종류로 다시 정리합니다. |
+
+정리 형식(뼈대)은 `voice-note-fn/index.ts` 의 `SHAPE`·`RULES` 에 있습니다. 받아쓰기는 `lib/hub.ts` 의 `askHubAiStt()` 가 합니다.
+
 **바꾸는 순서**
 
 1. `supabase/functions/voice-note-fn/index.ts` 를 고치거나, `supabase/functions/voice-note-<이름>/index.ts` 로 새 함수를 만듭니다 (이름은 꼭 `voice-note-` 로 시작, 끝부분은 영문 소문자·숫자를 하이픈으로 이어 20자까지, **추가 함수는 앱마다 3개까지**).
@@ -326,13 +335,17 @@ const r = await fetch(`${FN_URL}/documents?collection=notice`, { headers: sessio
 `supabase/functions/voice-note-fn/lib/hub.ts` 에 바로 쓸 수 있는 도우미가 들어 있습니다. 토큰은 함수 비밀값에만 있고 브라우저로 나가지 않습니다.
 
 ```ts
-import { sendHubMail, askHubAi, checkHubGroups, hubGroupMembers, healthJson } from './lib/hub.ts';
+import { sendHubMail, askHubAi, askHubAiStt, checkHubGroups, hubGroupMembers, healthJson } from './lib/hub.ts';
 
 // 1) 메일 — 보내는 주소는 허브가 정합니다 (bmrapps@bmrschool.org)
 await sendHubMail({ to: 'teacher@bmrschool.org', subject: '안내', text: '본문', html: '<p>본문</p>' });
 
 // 2) AI — Gemini·OpenAI·Claude·Grok. 모델·한도는 허브 '🤖 앱 AI' 에서 정합니다
 const { text, tokens } = await askHubAi({ prompt: '이 글을 세 줄로 요약해 줘', max_tokens: 512 });
+
+// 2-1) 녹음 받아쓰기 — 허브 hub-ai 의 /stt (Gemini 오디오 멀티모달, OpenAI 키가 있으면 whisper 계열)
+const stt = await askHubAiStt({ audioBase64, mimeType: 'audio/webm', language: 'ko' });
+// stt.text(받아쓴 글) · stt.truncated(길어서 잘렸는지) · stt.tokens
 
 // 3) 학교 그룹·명부 — '이 사람이 10학년인가?'
 const me = await checkHubGroups('student@bmrschool.org', ['10학년', '정보동아리']);

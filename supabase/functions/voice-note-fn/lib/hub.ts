@@ -61,11 +61,17 @@ export async function checkHubAuth(req: Request): Promise<HubUser | null> {
 }
 
 type HubCallBody = Record<string, unknown>;
+/** 허브 호출이 실패했을 때 — 허브가 돌려준 상태 코드를 함께 들고 다닌다 (404·405 면 아직 배포 전) */
+export class HubError extends Error {
+  constructor(public status: number, message: string) { super(message); this.name = 'HubError'; }
+}
 /** 허브 함수를 부른다. 앱 토큰(기본: <PREFIX>MAIL_TOKEN)으로 이 앱 신분만 증명한다 */
 async function hubCall(fn: string, body: unknown, opts: { token?: string; timeoutMs?: number; tokenName?: string } = {}): Promise<{ status: number; body: HubCallBody }> {
   if (!SB_URL) throw new Error('SUPABASE_URL 이 없습니다.');
-  const token = opts.token ?? secret('MAIL_TOKEN');
-  if (!token) throw new Error(`허브 토큰(${PREFIX}${opts.tokenName ?? 'MAIL_TOKEN'})이 없습니다. 허브 → 개발자 셀프서비스에서 발급하세요.`);
+  // tokenName 을 적으면 그 비밀값을 쓴다 (예: AI_TOKEN). 예전처럼 MAIL_TOKEN 을 늘 쓰지 않는다.
+  const name = opts.tokenName ?? 'MAIL_TOKEN';
+  const token = opts.token ?? secret(name);
+  if (!token) throw new Error(`허브 토큰(${PREFIX}${name})이 없습니다. 허브 → 개발자 셀프서비스에서 발급하세요.`);
   const r = await fetch(`${SB_URL}/functions/v1/${fn}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, apikey: ANON, 'Content-Type': 'application/json' },
@@ -73,7 +79,7 @@ async function hubCall(fn: string, body: unknown, opts: { token?: string; timeou
     signal: AbortSignal.timeout(opts.timeoutMs ?? 30_000),
   });
   const j = await r.json().catch(() => ({})) as HubCallBody;
-  if (!r.ok) throw new Error(String(j?.error ?? `${fn} 호출 실패 (${r.status})`));
+  if (!r.ok) throw new HubError(r.status, String(j?.error ?? j?.message ?? `${fn} 호출 실패 (${r.status})`));
   return { status: r.status, body: j };
 }
 
@@ -125,6 +131,44 @@ export async function askHubAi(input: AskAiInput): Promise<{
     text: String(body.text ?? ''),
     model: String(body.model ?? ''),
     provider: String(body.provider ?? ''),
+    tokens: {
+      input: Number(usage.input_tokens ?? 0),
+      output: Number(usage.output_tokens ?? 0),
+      total: Number(usage.total_tokens ?? 0),
+    },
+  };
+}
+
+// ---------- 음성 전사 (hub-ai/stt) ----------
+export type AskSttInput = {
+  /** 음성 파일을 base64 로 (data:…;base64, 앞머리는 있어도 됨) */
+  audioBase64: string;
+  /** audio/webm · audio/ogg · audio/mp4(m4a) · audio/mpeg · audio/wav · audio/flac */
+  mimeType: string;
+  /** 'ko' 같은 언어 코드 (비우면 들린 언어 그대로) */
+  language?: string;
+  /** 잘 안 들리는 고유명사·용어 힌트 (1,000자까지) */
+  prompt?: string;
+  model?: string;
+};
+export type AskSttResult = {
+  text: string; model: string; provider: string;
+  /** 길어서 중간에 잘렸는지 */
+  truncated: boolean;
+  tokens: { input: number; output: number; total: number };
+};
+/**
+ * 허브 AI 의 음성 전사(POST /hub-ai/stt)에 부탁한다. 업체 키는 허브만 가지고 앱은 <PREFIX>AI_TOKEN 만 증명한다.
+ * 허브의 hub-ai 가 아직 /stt 를 모르면 HubError(status 404·405) 가 난다 — 그때는 관리자가 hub-ai 를 배포해야 한다.
+ */
+export async function askHubAiStt(input: AskSttInput): Promise<AskSttResult> {
+  const { body } = await hubCall('hub-ai/stt', input, { tokenName: 'AI_TOKEN', timeoutMs: 140_000 });
+  const usage = (body.usage && typeof body.usage === 'object' ? body.usage : {}) as Record<string, unknown>;
+  return {
+    text: String(body.text ?? ''),
+    model: String(body.model ?? ''),
+    provider: String(body.provider ?? ''),
+    truncated: body.truncated === true,
     tokens: {
       input: Number(usage.input_tokens ?? 0),
       output: Number(usage.output_tokens ?? 0),
