@@ -153,7 +153,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .alert .act { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* ── 로그인 안내 ─────────────────────────────────────── */
-.gate { max-width: 620px; margin: clamp(10px, 3vw, 34px) auto 0; }
+.gate { max-width: 620px; margin: clamp(18px, 7vh, 96px) auto 0; }
 .gate .panel-head { background: var(--cyan); }
 .gate .panel-head h2 { font-size: 19px; }
 .gate ul { margin: 12px 0 16px; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; font-weight: 650; }
@@ -356,6 +356,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 @media (max-width: 640px) {
   .brand .sub { display: none; }
+  #login-btn { display: none; }
   .nav { margin-left: 0; }
   .nav-btn { padding: 6px 9px; font-size: 12.5px; }
   #who-label { display: none; }

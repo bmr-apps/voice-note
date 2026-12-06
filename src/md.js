@@ -28,7 +28,8 @@ export function renderMarkdown(src) {
     // 제목 (# → h2 자리)
     const mh = /^(#{1,5})\s+(.*)$/.exec(t);
     if (mh) {
-      const lvl = Math.min(mh[1].length + 1, 4);
+      // # 과 ## 은 같은 큰 제목(h2)으로 — AI 정리는 ## 를 큰 마디, ### 를 작은 마디로 쓴다
+      const lvl = mh[1].length <= 2 ? 2 : Math.min(mh[1].length, 4);
       out.push(`<h${lvl}>${inline(mh[2])}</h${lvl}>`);
       i++;
       continue;
