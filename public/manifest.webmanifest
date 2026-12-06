@@ -1,0 +1,20 @@
+{
+  "id": "/voice-note/",
+  "name": "별무리 AI 녹음기",
+  "short_name": "AI 녹음기",
+  "description": "녹음하면 회의·수업·상담·아이디어에 맞춰 AI가 받아쓰고 정리해 보관합니다 — 별무리학교",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "/voice-note/",
+  "scope": "/voice-note/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f5f2e9",
+  "theme_color": "#0abbee",
+  "categories": ["productivity", "education", "utilities"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

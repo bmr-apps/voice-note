@@ -3,6 +3,7 @@ import { CATEGORIES, catOf } from './categories.js';
 import { Recorder, micError } from './recorder.js';
 import { MAX_UPLOAD, MAX_SEND, createRecording, extOf, listRecordings, updateRecording, uploadAudio } from './notes.js';
 import { blobToBase64, transcribe } from './api.js';
+import { mountInstallCard } from './pwa.js';
 import { clock, esc, humanDuration, mb, since, toast } from './ui.js';
 
 const ACCEPT_EXT = ['mp3', 'm4a', 'wav', 'webm', 'ogg', 'oga', 'mp4', 'flac', 'aac'];
@@ -25,6 +26,15 @@ export function renderRecord(app, ctx) {
   app.innerHTML = `
     <div class="rec-grid">
       <div class="stack">
+        <section class="install-card" id="install-card" hidden>
+          <span class="ic" aria-hidden="true">📲</span>
+          <div class="txt">
+            <b>폰에 앱으로 설치</b>
+            <span id="install-hint">홈 화면에 두고 한 번에 열 수 있습니다.</span>
+          </div>
+          <button type="button" class="btn small primary" id="install-go" hidden>앱 설치하기</button>
+          <button type="button" class="install-x" id="install-close" aria-label="설치 안내 닫기">✕</button>
+        </section>
         <section class="panel">
           <div class="panel-head">
             <h2>1 · 어떻게 정리할까요?</h2>
@@ -53,6 +63,7 @@ export function renderRecord(app, ctx) {
         <section class="panel">
           <div class="panel-head">
             <h2>2 · 녹음하기</h2>
+            <span class="chip soft" id="wake-chip" hidden>🔆 화면 켜짐 유지</span>
             <span class="chip soft" id="limit-chip" hidden></span>
           </div>
           <div class="panel-body stack">
@@ -133,6 +144,7 @@ export function renderRecord(app, ctx) {
   const prevSize = $('#prev-size');
   const fileInput = $('#file');
   const limitChip = $('#limit-chip');
+  const wakeChip = $('#wake-chip');
   const runPanel = $('#run-panel');
   const stepsEl = $('#steps');
   const runError = $('#run-error');
@@ -146,7 +158,7 @@ export function renderRecord(app, ctx) {
   let busy = false;
   let run = { rowId: null, audioPath: null };
 
-  const recorder = new Recorder({ onTick: (ms) => setClock(ms) });
+  const recorder = new Recorder({ onTick: (ms) => setClock(ms), onWake: (on) => { wakeChip.hidden = !on; } });
   const detach = recorder.attach(waveEl);
 
   function setClock(ms) {
@@ -458,7 +470,10 @@ export function renderRecord(app, ctx) {
   refreshButtons();
   setClock(0);
 
+  const offInstall = mountInstallCard(app);
+
   return () => {
+    offInstall?.();
     detach?.();
     recorder.cancel();
     if (media?.url) URL.revokeObjectURL(media.url);

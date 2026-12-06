@@ -8,17 +8,20 @@ export const MAX_UPLOAD = 9_500_000;
 /** 허브 AI 전사로 보낼 수 있는 base64 상한(서버 15MB) — 원본 10MB 안쪽이면 넉넉하다 */
 export const MAX_SEND = 10_000_000;
 
-const LIST_COLS = 'id,title,category,custom_prompt,duration_sec,audio_path,status,created_at,updated_at,transcript,summary_md';
+const LIST_COLS = 'id,title,category,custom_prompt,duration_sec,audio_path,status,folder_id,created_at,updated_at,transcript,summary_md';
+const FOLDER_COLS = 'id,name,created_at,updated_at';
 
 export async function currentUserId() {
   const { data } = await supabase.auth.getUser();
   return data?.user?.id ?? null;
 }
 
-/** 내 녹음 목록 (최근 200개). 검색어는 제목·받아쓴 글·정리 글에서 찾는다 */
-export async function listRecordings({ search = '', category = '' } = {}) {
+/** 내 녹음 목록 (최근 200개). 검색어는 제목·받아쓴 글·정리 글에서 찾는다. folder: '' 전체 · 'none' 미분류 · 폴더 아이디 */
+export async function listRecordings({ search = '', category = '', folder = '' } = {}) {
   let q = supabase.from('recordings').select(LIST_COLS).order('created_at', { ascending: false }).limit(200);
   if (category) q = q.eq('category', category);
+  if (folder === 'none') q = q.is('folder_id', null);
+  else if (folder) q = q.eq('folder_id', folder);
   const s = String(search ?? '').trim().replace(/[,()%\\]/g, ' ').replace(/\s+/g, ' ').trim();
   if (s) q = q.or(`title.ilike.%${s}%,transcript.ilike.%${s}%,summary_md.ilike.%${s}%`);
   const { data, error } = await q;
@@ -47,6 +50,44 @@ export async function updateRecording(id, patch) {
 export async function deleteRecording(id) {
   const { error } = await supabase.from('recordings').delete().eq('id', id);
   if (error) throw new Error(error.message);
+}
+
+/** 녹음을 폴더에 담는다 (folderId 가 null 이면 미분류) */
+export async function moveRecording(id, folderId) {
+  return updateRecording(id, { folder_id: folderId || null });
+}
+
+/** 내 폴더 목록 (만든 순서) */
+export async function listFolders() {
+  const { data, error } = await supabase.from('folders').select(FOLDER_COLS).order('created_at', { ascending: true });
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+export async function createFolder(name) {
+  const { data, error } = await supabase.from('folders').insert({ name: String(name).trim() }).select(FOLDER_COLS).single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function renameFolder(id, name) {
+  const { data, error } = await supabase.from('folders').update({ name: String(name).trim() }).eq('id', id).select(FOLDER_COLS).single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function deleteFolder(id) {
+  const { error } = await supabase.from('folders').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+/** 폴더 안 녹음 수 (folderId 가 null 이면 미분류) */
+export async function countRecordingsInFolder(folderId) {
+  let q = supabase.from('recordings').select('id', { count: 'exact', head: true });
+  q = folderId ? q.eq('folder_id', folderId) : q.is('folder_id', null);
+  const { count, error } = await q;
+  if (error) throw new Error(error.message);
+  return count ?? 0;
 }
 
 const EXT = {

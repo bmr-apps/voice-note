@@ -7,6 +7,7 @@ import { loginWithGoogle, logout, onUserChange } from './auth.js';
 import { renderRecord } from './record.js';
 import { renderLibrary } from './library.js';
 import { renderNote } from './note.js';
+import { setupPwa } from './pwa.js';
 import { esc, toast } from './ui.js';
 
 const app = document.getElementById('app');
@@ -124,6 +125,7 @@ onUserChange(async (user) => {
 window.addEventListener('hashchange', () => { route(); });
 
 async function boot() {
+  setupPwa();
   applyAppInfo(' · BMR APPS').catch(() => {});
   try {
     const { data } = await supabase.auth.getSession();

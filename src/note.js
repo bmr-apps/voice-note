@@ -1,7 +1,8 @@
 // 녹음 한 건 — 오디오 듣기 · 받아쓴 글 보기/고치기 · AI 정리 보기 · 다른 종류로 다시 정리 · 지우기
 import { CATEGORIES, STATUS_LABEL, catOf } from './categories.js';
-import { audioUrl, deleteRecording, fetchAudio, getRecording, removeAudio, updateRecording } from './notes.js';
+import { audioUrl, deleteRecording, fetchAudio, getRecording, listFolders, moveRecording, removeAudio, updateRecording } from './notes.js';
 import { blobToBase64, summarize, transcribe } from './api.js';
+import { folderName, openFolderPicker } from './folders.js';
 import { renderMarkdown } from './md.js';
 import { clock, confirmBox, copyText, download, esc, humanDuration, openModal, promptBox, safeName, toast, when } from './ui.js';
 
@@ -20,6 +21,9 @@ export async function renderNote(app, ctx, id) {
     return;
   }
   ctx.lastCategory = rec.category;
+
+  let folders = [];
+  try { folders = await listFolders(); } catch { folders = []; }
 
   let tab = rec.summary_md ? 'summary' : 'transcript';
   let busy = '';
@@ -58,6 +62,7 @@ export async function renderNote(app, ctx, id) {
     const status = rec.status !== 'done' ? `<span class="chip ${rec.status === 'error' ? 'coral' : 'yellow'}">${esc(STATUS_LABEL[rec.status] ?? rec.status)}</span>` : '';
     $('#meta').innerHTML = `
       <span class="chip ${c.tone === 'c-cyan' ? 'cyan' : c.tone === 'c-yellow' ? 'yellow' : c.tone === 'c-green' ? 'green' : c.tone === 'c-purple' ? 'purple' : 'coral'}">${esc(c.name)}</span>
+      <button type="button" class="folder-chip${rec.folder_id ? '' : ' none'}" data-act="folder" aria-label="폴더 바꾸기 — 지금 ${esc(folderName(folders, rec.folder_id))}">📁 ${esc(folderName(folders, rec.folder_id))}</button>
       ${status}
       ${rec.duration_sec ? `<span>🎧 ${clock(rec.duration_sec)}</span>` : ''}
       <span>${esc(when(rec.created_at))}</span>
@@ -225,6 +230,25 @@ export async function renderNote(app, ctx, id) {
     if (!t) return;
     const act = t.dataset.act;
     if (act === 'copy-sum') copyText(`# ${rec.title || '녹음'}\n\n${rec.summary_md || ''}`);
+    else if (act === 'folder') {
+      openFolderPicker({
+        folders,
+        current: rec.folder_id ?? null,
+        title: '폴더로 옮기기',
+        onPick: async (fid) => {
+          try {
+            rec = await moveRecording(rec.id, fid);
+            if (fid && !folders.some((f) => f.id === fid)) {
+              try { folders = await listFolders(); } catch { /* 목록은 다음에 새로고침 */ }
+            }
+            paintHead();
+            toast(`‘${folderName(folders, fid)}’로 옮겼습니다.`);
+          } catch (err) {
+            toast(String(err.message || '폴더를 바꾸지 못했습니다.'), 'bad');
+          }
+        },
+      });
+    }
     else if (act === 'copy-tr') copyText(rec.transcript || '');
     else if (act === 'md') {
       const c = catOf(rec.category);

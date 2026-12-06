@@ -20,8 +20,9 @@ export function micError(e) {
 }
 
 export class Recorder {
-  constructor({ onTick } = {}) {
+  constructor({ onTick, onWake } = {}) {
     this.onTick = onTick ?? (() => {});
+    this.onWake = onWake ?? (() => {});
     this.state = 'idle';      // idle | recording | paused | stopping
     this.mime = '';
     this.chunks = [];
@@ -36,6 +37,8 @@ export class Recorder {
     this.rafId = 0;
     this.timerId = 0;
     this._stopResolve = null;
+    this._wake = null;       // 화면 꺼짐 방지(Screen Wake Lock)
+    this._onVisible = null;
   }
 
   get elapsedMs() {
@@ -106,6 +109,7 @@ export class Recorder {
     this.startedAt = performance.now();
     this._tickStart();
     this._loop();
+    this._wakeOn();
   }
 
   pause() {
@@ -113,6 +117,7 @@ export class Recorder {
     this.accumMs += performance.now() - this.startedAt;
     this.state = 'paused';
     try { this.mr.pause(); } catch { /* 무시 */ }
+    this._releaseWake();
     this.draw();
     this.onTick(this.elapsedMs);
   }
@@ -123,6 +128,7 @@ export class Recorder {
     this.startedAt = performance.now();
     try { this.mr.resume(); } catch { /* 무시 */ }
     this._loop();
+    this._wakeOn();
     this.onTick(this.elapsedMs);
   }
 
@@ -131,6 +137,7 @@ export class Recorder {
     if (!this.mr || this.state === 'idle' || this.state === 'stopping') return Promise.resolve(null);
     if (this.state === 'recording') this.accumMs += performance.now() - this.startedAt;
     this.state = 'stopping';
+    this._releaseWake();
     this._tickStop();
     return new Promise((resolve) => {
       this._stopResolve = resolve;
@@ -141,6 +148,7 @@ export class Recorder {
   /** 그냥 버리기 */
   cancel() {
     this._tickStop();
+    this._releaseWake();
     if (this.stream) for (const t of this.stream.getTracks()) t.stop();
     try { this.mr?.stop(); } catch { /* 무시 */ }
     this.state = 'idle';
@@ -151,6 +159,7 @@ export class Recorder {
 
   _teardown() {
     this._tickStop();
+    this._releaseWake();
     cancelAnimationFrame(this.rafId);
     this.rafId = 0;
     if (this.stream) for (const t of this.stream.getTracks()) t.stop();
@@ -167,6 +176,37 @@ export class Recorder {
 
   _tickStop() {
     if (this.timerId) { clearInterval(this.timerId); this.timerId = 0; }
+  }
+
+  /** 녹음하는 동안 화면이 꺼지지 않게 붙잡아 둔다 (지원하지 않는 브라우저는 그냥 넘어감) */
+  async _wakeOn() {
+    if (!navigator.wakeLock?.request || this._wake || this.state !== 'recording') return;
+    if (this._onVisible == null) {
+      this._onVisible = () => { if (document.visibilityState === 'visible' && this.state === 'recording') this._wakeOn(); };
+      document.addEventListener('visibilitychange', this._onVisible);
+    }
+    if (document.visibilityState !== 'visible') return;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (this.state !== 'recording') { lock.release?.(); return; }
+      this._wake = lock;
+      lock.addEventListener?.('release', () => {
+        if (this._wake === lock) this._wake = null;
+        this.onWake(false);
+      });
+      this.onWake(true);
+    } catch {
+      this._wake = null;
+      this.onWake(false);
+    }
+  }
+
+  _releaseWake() {
+    if (this._onVisible) { document.removeEventListener('visibilitychange', this._onVisible); this._onVisible = null; }
+    const lock = this._wake;
+    this._wake = null;
+    try { lock?.release?.(); } catch { /* 이미 풀렸으면 그만 */ }
+    if (lock) this.onWake(false);
   }
 
   _loop() {
