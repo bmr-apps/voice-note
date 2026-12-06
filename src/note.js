@@ -294,7 +294,7 @@ export async function renderNote(app, ctx, id) {
       await deleteRecording(rec.id);
       await removeAudio(rec.audio_path);
       toast('녹음을 지웠습니다.');
-      location.hash = '#/library';
+      location.hash = rec.folder_id ? `#/library/f/${rec.folder_id}` : '#/library';
     } catch (e) {
       toast(String(e.message || '지우지 못했습니다.'), 'bad');
     }
