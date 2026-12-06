@@ -223,10 +223,19 @@ Deno.serve(async (req) => {
       }
       const language = typeof b.language === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(b.language.trim()) ? b.language.trim() : 'ko';
 
-      // 1) 받아쓰기
+      // 1) 받아쓰기 (허브 기본 2.5-flash가 종료된 프로젝트 대응: 3.5-flash 우선, 미지원 시 3.8-flash 폴백)
       let stt: Awaited<ReturnType<typeof askHubAiStt>>;
       try {
-        stt = await askHubAiStt({ audioBase64, mimeType, language });
+        try {
+          stt = await askHubAiStt({ audioBase64, mimeType, language, model: 'gemini:gemini-3.5-flash' });
+        } catch (firstErr) {
+          const msg = String((firstErr as Error)?.message ?? firstErr);
+          if (/no longer available|not found|404|허용되지 않은/i.test(msg)) {
+            stt = await askHubAiStt({ audioBase64, mimeType, language, model: 'gemini:gemini-3.8-flash' });
+          } else {
+            throw firstErr;
+          }
+        }
       } catch (e) {
         console.error(FN, 'stt', String((e as Error)?.message ?? e).slice(0, 200));
         const f = hubFailure(e, 'stt');
