@@ -2,7 +2,7 @@
 import { CATEGORIES, STATUS_LABEL, catOf } from './categories.js';
 import { audioUrl, deleteRecording, fetchAudio, getRecording, listFolders, moveRecording, removeAudio, updateRecording } from './notes.js';
 import { blobToBase64, summarize, transcribe } from './api.js';
-import { folderName, openFolderPicker } from './folders.js';
+import { folderPathText, openFolderPicker } from './folders.js';
 import { renderMarkdown } from './md.js';
 import { clock, confirmBox, copyText, download, esc, humanDuration, openModal, promptBox, safeName, toast, when } from './ui.js';
 
@@ -30,7 +30,7 @@ export async function renderNote(app, ctx, id) {
 
   app.innerHTML = `
     <div class="stack">
-      <div><a class="back" href="#/library">← 보관함</a></div>
+      <div><a class="back" href="${rec.folder_id ? `#/library/f/${esc(rec.folder_id)}` : '#/library'}">← 보관함</a></div>
       <section class="panel">
         <div class="panel-body note-head">
           <div class="note-title-row">
@@ -62,7 +62,7 @@ export async function renderNote(app, ctx, id) {
     const status = rec.status !== 'done' ? `<span class="chip ${rec.status === 'error' ? 'coral' : 'yellow'}">${esc(STATUS_LABEL[rec.status] ?? rec.status)}</span>` : '';
     $('#meta').innerHTML = `
       <span class="chip ${c.tone === 'c-cyan' ? 'cyan' : c.tone === 'c-yellow' ? 'yellow' : c.tone === 'c-green' ? 'green' : c.tone === 'c-purple' ? 'purple' : 'coral'}">${esc(c.name)}</span>
-      <button type="button" class="folder-chip${rec.folder_id ? '' : ' none'}" data-act="folder" aria-label="폴더 바꾸기 — 지금 ${esc(folderName(folders, rec.folder_id))}">📁 ${esc(folderName(folders, rec.folder_id))}</button>
+      <button type="button" class="folder-chip${rec.folder_id ? '' : ' none'}" data-act="folder" aria-label="폴더 바꾸기 — 지금 ${esc(folderPathText(folders, rec.folder_id))}">📁 ${esc(folderPathText(folders, rec.folder_id))}</button>
       ${status}
       ${rec.duration_sec ? `<span>🎧 ${clock(rec.duration_sec)}</span>` : ''}
       <span>${esc(when(rec.created_at))}</span>
@@ -235,14 +235,15 @@ export async function renderNote(app, ctx, id) {
         folders,
         current: rec.folder_id ?? null,
         title: '폴더로 옮기기',
+        hint: '이 녹음을 담을 폴더를 고르세요.',
+        createParent: rec.folder_id ?? null,
+        onCreated: async () => { try { folders = await listFolders(); } catch { /* 다음에 새로고침 */ } },
         onPick: async (fid) => {
           try {
             rec = await moveRecording(rec.id, fid);
-            if (fid && !folders.some((f) => f.id === fid)) {
-              try { folders = await listFolders(); } catch { /* 목록은 다음에 새로고침 */ }
-            }
+            try { folders = await listFolders(); } catch { /* 이름표는 지금 목록으로 */ }
             paintHead();
-            toast(`‘${folderName(folders, fid)}’로 옮겼습니다.`);
+            toast(`‘${folderPathText(folders, fid)}’로 옮겼습니다.`);
           } catch (err) {
             toast(String(err.message || '폴더를 바꾸지 못했습니다.'), 'bad');
           }

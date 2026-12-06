@@ -1,7 +1,8 @@
 // 녹음 화면 — 종류 고르기 · 원터치 녹음(일시정지/재개) · 파일 올리기 · AI 받아쓰기와 정리
 import { CATEGORIES, catOf } from './categories.js';
 import { Recorder, micError } from './recorder.js';
-import { MAX_UPLOAD, MAX_SEND, createRecording, extOf, listRecordings, updateRecording, uploadAudio } from './notes.js';
+import { MAX_UPLOAD, MAX_SEND, createRecording, extOf, listFolders, listRecordings, updateRecording, uploadAudio } from './notes.js';
+import { folderById, folderPath, iconOf, openFolderPicker, toneOf } from './folders.js';
 import { blobToBase64, transcribe } from './api.js';
 import { mountInstallCard } from './pwa.js';
 import { clock, esc, humanDuration, mb, since, toast } from './ui.js';
@@ -56,6 +57,18 @@ export function renderRecord(app, ctx) {
             <div class="field">
               <label for="title">제목 <span class="hint">(비우면 날짜와 종류로 정해집니다)</span></label>
               <input type="text" id="title" maxlength="120" placeholder="${esc(autoTitle(cat0))}">
+            </div>
+            <div class="field">
+              <span class="field-label" id="folder-label">저장할 폴더</span>
+              <button type="button" class="folder-select" id="folder-pick" aria-labelledby="folder-label">
+                <span class="fs-ico" id="folder-ico" aria-hidden="true">🏠</span>
+                <span class="fs-txt">
+                  <b id="folder-name">미분류</b>
+                  <span id="folder-path">보관함 맨 위에 저장</span>
+                </span>
+                <span class="fs-go" aria-hidden="true">바꾸기 ›</span>
+              </button>
+              <p class="hint">녹음을 마치면 이 폴더에 담깁니다. 지금 보고 있던 폴더가 기본입니다.</p>
             </div>
           </div>
         </section>
@@ -132,6 +145,10 @@ export function renderRecord(app, ctx) {
   const customInput = $('#custom-prompt');
   const titleInput = $('#title');
   const catHint = $('#cat-hint');
+  const folderPick = $('#folder-pick');
+  const folderIco = $('#folder-ico');
+  const folderNameEl = $('#folder-name');
+  const folderPathEl = $('#folder-path');
   const clockEl = $('#clock');
   const stateEl = $('#rec-state');
   const waveEl = $('#wave');
@@ -154,12 +171,53 @@ export function renderRecord(app, ctx) {
   const recentEl = $('#recent');
 
   let category = cat0;
+  let folders = [];
+  let folderId = ctx.currentFolder ?? null;
   let media = null;         // { blob, mime, durationSec, url }
   let busy = false;
   let run = { rowId: null, audioPath: null };
 
   const recorder = new Recorder({ onTick: (ms) => setClock(ms), onWake: (on) => { wakeChip.hidden = !on; } });
   const detach = recorder.attach(waveEl);
+
+  // ── 저장할 폴더 ──
+  function paintFolder() {
+    const f = folderById(folders, folderId);
+    if (!f) folderId = null;
+    const t = folderById(folders, folderId);
+    folderPick.className = `folder-select ${t ? toneOf(t) : 'tone-cream'}`;
+    folderIco.textContent = t ? iconOf(t) : '🏠';
+    folderNameEl.textContent = t ? t.name : '미분류';
+    const path = folderPath(folders, folderId).slice(0, -1).map((x) => x.name);
+    folderPathEl.textContent = t
+      ? (path.length ? `🏠 보관함 › ${path.join(' › ')}` : '🏠 보관함 최상위 폴더')
+      : '보관함 맨 위에 저장';
+  }
+
+  folderPick.addEventListener('click', () => {
+    if (busy) return;
+    openFolderPicker({
+      folders,
+      current: folderId,
+      title: '저장할 폴더',
+      hint: '이번 녹음을 담을 폴더를 고르세요. 여기서 새 폴더도 만들 수 있습니다.',
+      createParent: folderId,
+      onCreated: async (made) => {
+        try { folders = await listFolders(); } catch { /* 다음에 새로고침 */ }
+        if (made) folderId = made.id;
+      },
+      onPick: async (fid) => {
+        folderId = fid;
+        try { folders = await listFolders(); } catch { /* 목록은 그대로 */ }
+        paintFolder();
+      },
+    });
+  });
+
+  (async () => {
+    try { folders = await listFolders(); } catch { folders = []; }
+    paintFolder();
+  })();
 
   function setClock(ms) {
     const sec = ms / 1000;
@@ -396,6 +454,7 @@ export function renderRecord(app, ctx) {
           duration_sec: durationSec || null,
           audio_path: path,
           status: 'processing',
+          folder_id: folderId || null,
         });
         run.rowId = row.id;
         setStep('upload', STEP.done);

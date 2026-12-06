@@ -9,7 +9,7 @@ export const MAX_UPLOAD = 9_500_000;
 export const MAX_SEND = 10_000_000;
 
 const LIST_COLS = 'id,title,category,custom_prompt,duration_sec,audio_path,status,folder_id,created_at,updated_at,transcript,summary_md';
-const FOLDER_COLS = 'id,name,created_at,updated_at';
+const FOLDER_COLS = 'id,name,parent_id,color,icon,created_at,updated_at';
 
 export async function currentUserId() {
   const { data } = await supabase.auth.getUser();
@@ -57,6 +57,27 @@ export async function moveRecording(id, folderId) {
   return updateRecording(id, { folder_id: folderId || null });
 }
 
+/** 여러 녹음을 한꺼번에 다른 폴더로 옮긴다 (folderId 가 null 이면 미분류) */
+export async function moveRecordings(ids, folderId) {
+  const list = (ids ?? []).filter(Boolean);
+  if (!list.length) return [];
+  const { data, error } = await supabase
+    .from('recordings')
+    .update({ folder_id: folderId || null })
+    .in('id', list)
+    .select(LIST_COLS);
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+/** 여러 녹음 기록을 한꺼번에 지운다 (오디오 파일은 부르는 쪽에서 따로 지운다) */
+export async function deleteRecordings(ids) {
+  const list = (ids ?? []).filter(Boolean);
+  if (!list.length) return;
+  const { error } = await supabase.from('recordings').delete().in('id', list);
+  if (error) throw new Error(error.message);
+}
+
 /** 내 폴더 목록 (만든 순서) */
 export async function listFolders() {
   const { data, error } = await supabase.from('folders').select(FOLDER_COLS).order('created_at', { ascending: true });
@@ -64,16 +85,28 @@ export async function listFolders() {
   return data ?? [];
 }
 
-export async function createFolder(name) {
-  const { data, error } = await supabase.from('folders').insert({ name: String(name).trim() }).select(FOLDER_COLS).single();
+/** 새 폴더 — parentId·color·icon 은 생략하면 맨 위 · amber · 📁 */
+export async function createFolder({ name, parentId = null, color = 'amber', icon = '📁' } = {}) {
+  const row = { name: String(name ?? '').trim(), parent_id: parentId || null, color, icon };
+  const { data, error } = await supabase.from('folders').insert(row).select(FOLDER_COLS).single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/** 폴더 고치기 — 이름 · 상위 폴더 · 색 · 아이콘 중 바꿀 것만 */
+export async function updateFolder(id, patch) {
+  const row = {};
+  if (patch.name !== undefined) row.name = String(patch.name ?? '').trim();
+  if (patch.parentId !== undefined) row.parent_id = patch.parentId || null;
+  if (patch.color !== undefined) row.color = patch.color;
+  if (patch.icon !== undefined) row.icon = patch.icon;
+  const { data, error } = await supabase.from('folders').update(row).eq('id', id).select(FOLDER_COLS).single();
   if (error) throw new Error(error.message);
   return data;
 }
 
 export async function renameFolder(id, name) {
-  const { data, error } = await supabase.from('folders').update({ name: String(name).trim() }).eq('id', id).select(FOLDER_COLS).single();
-  if (error) throw new Error(error.message);
-  return data;
+  return updateFolder(id, { name });
 }
 
 export async function deleteFolder(id) {

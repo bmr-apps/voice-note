@@ -76,14 +76,15 @@ async function route() {
     if (!me) { renderGate(); return; }
     const h = location.hash.replace(/^#\/?/, '');
     const note = /^note\/([\w-]{8,})$/.exec(h);
+    const lib = /^library(?:\/f\/([\w-]{8,}))?$/.exec(h) || /^lib$/.exec(h);
     if (note) {
       setNav('library');
       await renderNote(app, ctx, note[1]);
       cleanup = null;
-    } else if (h === 'library' || h === 'lib') {
+    } else if (lib) {
       setNav('library');
       document.title = '보관함 · 별무리 AI 녹음기';
-      await renderLibrary(app, ctx);
+      await renderLibrary(app, ctx, lib[1] ?? null);
       cleanup = null;
     } else {
       setNav('record');
