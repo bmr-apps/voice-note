@@ -1,0 +1,12 @@
+{
+  "slug": "voice-note",
+  "name": "별무리 AI 녹음기",
+  "schema": "voice_note",
+  "db_role": "voice_note_dev",
+  "bucket": "voice-note",
+  "function": "voice-note-fn",
+  "secret_prefix": "VOICE_NOTE_",
+  "supabase_ref": "psupfmarnyxontorftio",
+  "url": "https://apps.bmrschool.net/voice-note/",
+  "template": "bmr-app-templates v2"
+}
