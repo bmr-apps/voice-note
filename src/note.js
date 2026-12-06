@@ -218,7 +218,9 @@ export async function renderNote(app, ctx, id) {
     });
   }
 
-  app.addEventListener('click', async (e) => {
+  // 누르기 처리는 이 화면 안쪽(root)에만 건다 — app 에 걸면 화면을 오갈 때마다 처리기가 쌓인다
+  const root = app.querySelector('.stack');
+  root.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-act]');
     if (!t) return;
     const act = t.dataset.act;
