@@ -1,5 +1,6 @@
 // 녹음 화면 — 종류 고르기 · 원터치 녹음(일시정지/재개) · 파일 올리기 · AI 받아쓰기와 정리
-import { CATEGORIES, catOf } from './categories.js';
+import { CATEGORIES, catOf, resolveCategory } from './categories.js';
+import { recordingDraft } from './recording-draft.js';
 import { Recorder, micError } from './recorder.js';
 import { MAX_UPLOAD, MAX_SEND, createRecording, extOf, listFolders, listRecordings, updateRecording, uploadAudio } from './notes.js';
 import { folderById, folderPath, iconOf, openFolderPicker, toneOf } from './folders.js';
@@ -23,7 +24,8 @@ function guessMime(file) {
 const STEP = { wait: 'wait', doing: 'doing', done: 'done', fail: 'fail' };
 
 export function renderRecord(app, ctx) {
-  const cat0 = ctx.lastCategory;
+  // 처음 연 화면은 lastCategory 가 비어 있다 — 그래도 종류는 첫 번째(회의 · 모임)가 골라진 상태로 시작한다
+  const cat0 = resolveCategory(ctx.lastCategory);
   app.innerHTML = `
     <div class="rec-grid">
       <div class="stack">
@@ -428,6 +430,9 @@ export function renderRecord(app, ctx) {
       return;
     }
 
+    // 저장 직전 방어 — 종류가 비었거나 낯선 값이어도 DB not null 제약에 걸리지 않게 맞춘다
+    category = resolveCategory(category);
+
     busy = true;
     runError.hidden = true;
     goBtn.hidden = true;
@@ -438,6 +443,7 @@ export function renderRecord(app, ctx) {
     const title = (titleInput.value || '').trim() || autoTitle(category);
     const durationSec = Math.round(media.durationSec || 0);
     const customPrompt = custom || null;
+    const draft = recordingDraft({ title, category, customPrompt, durationSec });
 
     try {
       // 1) 파일 올리기 + 기록 만들기 (이미 올렸으면 건너뛴다)
@@ -448,10 +454,10 @@ export function renderRecord(app, ctx) {
         run.audioPath = path;
         const row = await createRecording({
           id,
-          title: title.slice(0, 120),
-          category,
-          custom_prompt: customPrompt,
-          duration_sec: durationSec || null,
+          title: draft.title,
+          category: draft.category,
+          custom_prompt: draft.custom_prompt,
+          duration_sec: draft.duration_sec,
           audio_path: path,
           status: 'processing',
           folder_id: folderId || null,
@@ -467,7 +473,7 @@ export function renderRecord(app, ctx) {
       setStep('stt', STEP.doing);
       const audioBase64 = await blobToBase64(media.blob);
       setStep('sum', STEP.doing);
-      const res = await transcribe({ audioBase64, mimeType: media.mime, category, customPrompt: customPrompt ?? '' });
+      const res = await transcribe({ audioBase64, mimeType: media.mime, category: draft.category, customPrompt: customPrompt ?? '' });
       setStep('stt', STEP.done);
       setStep('sum', STEP.done);
 
@@ -476,15 +482,15 @@ export function renderRecord(app, ctx) {
         transcript: res.transcript || '',
         summary_md: res.summary_md || '',
         status: 'done',
-        duration_sec: durationSec || null,
-        title: title.slice(0, 120),
-        category,
-        custom_prompt: customPrompt,
+        duration_sec: draft.duration_sec,
+        title: draft.title,
+        category: draft.category,
+        custom_prompt: draft.custom_prompt,
       });
       if (res.summary_error) toast(res.summary_error, 'warn');
       else if (res.truncated) toast('녹음이 길어 받아쓴 글 일부가 잘렸습니다. 나누어 올리면 더 정확합니다.', 'warn');
       busy = false;
-      ctx.lastCategory = category;
+      ctx.lastCategory = draft.category;
       location.hash = `#/note/${run.rowId}`;
     } catch (err) {
       const msg = String(err?.message ?? err);

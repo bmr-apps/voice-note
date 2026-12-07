@@ -18,7 +18,7 @@ let pendingRoute = false;
 
 const ctx = {
   get me() { return me; },
-  lastCategory: null,
+  lastCategory: null, // 아직 아무 녹음도 정리하지 않은 상태 — 화면은 첫 종류(회의 · 모임)로 시작한다
 };
 
 function renderWho() {

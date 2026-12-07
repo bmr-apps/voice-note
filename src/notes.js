@@ -1,6 +1,7 @@
 // 녹음 기록 — 표 voice_note.recordings 와 파일 버킷 voice-note 를 다룬다.
 // 브라우저에서는 공개 키 + RLS(내 녹음만)로만 접근한다. 서버 함수는 따로 움직인다.
 import { supabase } from './supabase.js';
+import { resolveCategory } from './categories.js';
 
 export const BUCKET = 'voice-note';
 /** 버킷 한 파일 상한(허브 기본 정책 10MB) — 조금 여유를 두고 9.5MB 에서 막는다 */
@@ -36,7 +37,9 @@ export async function getRecording(id) {
 }
 
 export async function createRecording(row) {
-  const { data, error } = await supabase.from('recordings').insert(row).select(LIST_COLS).single();
+  // category 는 DB 에서 not null — 부르는 쪽이 비워 보내도 저장이 막히지 않게 마지막으로 한 번 더 맞춘다
+  const safe = { ...row, category: resolveCategory(row?.category) };
+  const { data, error } = await supabase.from('recordings').insert(safe).select(LIST_COLS).single();
   if (error) throw new Error(error.message);
   return data;
 }

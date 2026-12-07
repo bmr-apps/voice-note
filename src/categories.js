@@ -9,6 +9,10 @@ export const CATEGORIES = [
 
 export const catOf = (id) => CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[0];
 
+/** 저장할 종류를 항상 유효한 값으로 맞춘다. 처음 연 화면(lastCategory 없음)·낯선 값이면 첫 종류(회의 · 모임).
+ *  DB voice_note.recordings.category 는 not null 이라 빈 값이 그대로 들어가면 저장이 실패한다. */
+export const resolveCategory = (id) => catOf(id).id;
+
 export const STATUS_LABEL = {
   new: '받아쓰기 전',
   processing: '정리 중',
